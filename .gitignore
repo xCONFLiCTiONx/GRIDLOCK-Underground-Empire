@@ -1,0 +1,37 @@
+# Godot 4 cache & import artifacts
+gridlock/.godot/
+gridlock/*.translation
+gridlock/export.cfg
+gridlock/export_credentials.cfg
+
+# Build outputs & installers
+builds/
+*.apk
+*.aab
+*.ipa
+*.pck
+*-Setup.exe
+
+# Keystores & secrets
+*.keystore
+*.jks
+*.pfx
+*.key
+.env*
+
+# Logs, saves, backups
+Logs/
+Backups/
+Downloads/
+*.log
+*.db
+settings.json
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
+__pycache__/
+*.pyc
