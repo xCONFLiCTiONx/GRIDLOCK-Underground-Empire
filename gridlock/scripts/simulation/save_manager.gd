@@ -3,6 +3,7 @@ extends RefCounted
 
 const SAVE_DIR := "user://saves"
 const AUTOSAVE_SLOT := "autosave"
+const MANUAL_SLOT := "manual_slot"
 
 
 static func _ensure_dir() -> void:

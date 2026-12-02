@@ -12,9 +12,10 @@ var pad_id: String = ""
 var type_id: String = ""
 var level: int = 1
 var state: int = State.OPERATIONAL
-var construction_progress: float = 1.0 # 0.0 to 1.0
+var construction_progress: float = 1.0
 var health: float = 100.0
 var efficiency: float = 1.0
+var overclocked: bool = false
 
 
 func _init(p_pad_id: String = "", p_type_id: String = "", p_level: int = 1, p_state: int = State.OPERATIONAL) -> void:
@@ -35,26 +36,24 @@ func get_display_name() -> String:
 
 
 func get_state_label() -> String:
-	match state:
-		State.UNDER_CONSTRUCTION:
-			return "CONSTRUCTING (%d%%)" % int(round(construction_progress * 100.0))
-		State.OPERATIONAL:
-			return "ONLINE"
-		State.LOW_POWER:
-			return "LOW POWER"
-		State.DAMAGED:
-			return "DAMAGED"
-		_:
-			return "UNKNOWN"
+	if state == State.UNDER_CONSTRUCTION:
+		return "CONSTRUCTING (%d%%)" % int(round(construction_progress * 100.0))
+	if health < 99.0:
+		return "DAMAGED (%d%% HP)" % int(round(health))
+	if state == State.LOW_POWER:
+		return "LOW POWER"
+	if overclocked:
+		return "OVERCLOCKED"
+	return "ONLINE"
 
 
 func is_active() -> bool:
-	return state == State.OPERATIONAL or state == State.LOW_POWER
+	return state != State.UNDER_CONSTRUCTION
 
 
-func can_upgrade() -> bool:
+func can_upgrade(max_allowed_level: int = 3) -> bool:
 	var d := get_def()
-	var max_lvl: int = int(d.get("max_level", 3))
+	var max_lvl: int = mini(int(d.get("max_level", 5)), max_allowed_level)
 	return state != State.UNDER_CONSTRUCTION and level < max_lvl
 
 
@@ -67,6 +66,7 @@ func to_dict() -> Dictionary:
 		"construction_progress": construction_progress,
 		"health": health,
 		"efficiency": efficiency,
+		"overclocked": overclocked,
 	}
 
 
@@ -80,4 +80,5 @@ static func from_dict(data: Dictionary) -> BuildingInstance:
 	b.construction_progress = float(data.get("construction_progress", 1.0))
 	b.health = float(data.get("health", 100.0))
 	b.efficiency = float(data.get("efficiency", 1.0))
+	b.overclocked = bool(data.get("overclocked", false))
 	return b

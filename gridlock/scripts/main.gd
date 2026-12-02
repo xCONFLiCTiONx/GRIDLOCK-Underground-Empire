@@ -1,6 +1,6 @@
 extends Node3D
 
-## Root bootstrap controller for GRIDLOCK — Underground Empire.
+## Root bootstrap controller for GRIDLOCK 2.0 — Underground Empire.
 
 @onready var sector_renderer: SectorRenderer = $SectorRenderer
 @onready var camera_rig: CameraRig = $CameraRig
@@ -21,19 +21,32 @@ func _run_visual_capture(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	await get_tree().create_timer(1.2).timeout
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(out_dir.path_join("01_foundry_overview.png"))
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("01_obsidian_foundry.png"))
 
-	# Capture 2: Select Central Command to show selection ring & inspector
-	GameState.select_pad("pad_core")
-	await get_tree().create_timer(0.5).timeout
+	# Capture 2: Build Mode holographic placement
+	GameState.enter_build_mode("research_nexus", "pad_se1")
+	await get_tree().create_timer(0.45).timeout
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(out_dir.path_join("02_building_inspector.png"))
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("02_build_mode.png"))
+	GameState.cancel_build_mode()
 
-	# Capture 3: Enter build mode on an empty pad to show holographic ghost & build bar
-	GameState.enter_build_mode("filtration_plant", "pad_n1")
-	await get_tree().create_timer(0.5).timeout
+	# Capture 3: Research Tree Modal
+	hud.open_research_modal()
+	await get_tree().create_timer(0.35).timeout
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(out_dir.path_join("03_build_placement.png"))
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("03_research_tree.png"))
+
+	# Capture 4: Operations Modal (with custom ops_banner artwork)
+	hud.open_ops_modal()
+	await get_tree().create_timer(0.35).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("04_operations.png"))
+
+	# Capture 5: Sector Map Modal
+	hud.open_sectors_modal()
+	await get_tree().create_timer(0.35).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("05_sector_map.png"))
 
 	get_tree().quit()
 
@@ -43,7 +56,8 @@ func _on_pad_tapped(pad_id: String) -> void:
 		GameState.select_pad("")
 		GameState.cancel_build_mode()
 		return
-	if GameState.build_mode_active and not GameState.sim.buildings.has(pad_id):
+	var bmap := GameState.sim.get_active_buildings()
+	if GameState.build_mode_active and not bmap.has(pad_id):
 		GameState.set_build_preview_pad(pad_id)
 	else:
 		GameState.select_pad(pad_id)

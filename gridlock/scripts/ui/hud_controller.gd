@@ -1,31 +1,41 @@
 class_name HudController
 extends CanvasLayer
 
-## Landscape tactical command-center HUD for GRIDLOCK — Underground Empire.
-## Clean, sleek, single-row tactical command UI.
+## GRIDLOCK 2.0 — Complete Obsidian/Crimson/Orange Tactical Command HUD.
 ## Features:
-## - Top single-row telemetry bar with custom SVG icons & net rates
-## - Simulation clock + Pause/1x/2x/3x speed controls + Recenter + Settings
-## - Left vertical tactical navigation rail
-## - Top-right Sector Status & Campaign Objective tracker (auto-hides when inspector is active)
-## - Contextual Right Building Inspector (Level, Output, Upgrade, Decommission)
-## - Contextual Bottom Build Catalog with explicit Confirm/Cancel & validation text
-## - Settings & Save/Load modal + HUD Zoom scale controls (100% / 110% / 120%)
+## - Single-row Empire Telemetry Bar (Credits, Power, Water, Food, Minerals, Research, Pop/Cap, Def/Threat)
+## - Left Tactical Dock: BUILD, RESEARCH, OPS, SECTORS, EMPIRE, SYSTEM
+## - Top-Right 10-Stage Campaign Milestone Card with live progress & CLAIM REWARD
+## - Live Raid Alert Tactical Banner with Emergency Overcharge button
+## - Dynamic Choice Event Modal
+## - Contextual Right Building Inspector (Upgrade Lv 1-5, Overclock, Repair, Decommission)
+## - Contextual Bottom Build Catalog with 10 facilities + instant validation
 
 signal recenter_requested()
 
 var _res_labels: Dictionary = {}
 var _rate_labels: Dictionary = {}
+var _sector_btn: Button
 var _clock_label: Label
 var _speed_buttons: Array[Button] = []
 
-# Panels
-var _objective_panel: PanelContainer
-var _obj_surplus_lbl: Label
-var _obj_pop_lbl: Label
-var _obj_cmd_lbl: Label
-var _obj_status_badge: Label
+var _nav_build_btn: Button
+var _nav_tech_btn: Button
+var _nav_ops_btn: Button
+var _nav_sector_btn: Button
 
+# Mission & Raid cards
+var _mission_panel: PanelContainer
+var _mission_stage_lbl: Label
+var _mission_goal_lbl: Label
+var _mission_prog_bar: ProgressBar
+var _mission_prog_lbl: Label
+var _mission_claim_btn: Button
+
+var _raid_banner: PanelContainer
+var _raid_lbl: Label
+
+# Inspector
 var _inspector_panel: PanelContainer
 var _insp_title: Label
 var _insp_sub: Label
@@ -33,22 +43,25 @@ var _insp_status: Label
 var _insp_desc: Label
 var _insp_stats: Label
 var _insp_upgrade_btn: Button
+var _insp_overclock_btn: Button
+var _insp_repair_btn: Button
 var _insp_remove_btn: Button
 
+# Build Bar
 var _build_bar: PanelContainer
 var _build_status_lbl: Label
 var _build_confirm_btn: Button
 var _build_card_buttons: Dictionary = {}
 
+# Modal & Toast
 var _modal_backdrop: ColorRect
 var _modal_title: Label
 var _modal_body: VBoxContainer
+var _active_modal_kind: String = ""
 
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer: float = 0.0
-
-var _nav_build_btn: Button
 var _hud_scale_factor: float = 1.0
 
 
@@ -59,6 +72,7 @@ func _ready() -> void:
 
 	GameState.sim.state_changed.connect(_refresh_all)
 	GameState.sim.alert_raised.connect(_on_alert)
+	GameState.sim.event_triggered.connect(_on_event_triggered)
 	GameState.selection_changed.connect(_on_selection_changed)
 	GameState.build_mode_changed.connect(_on_build_mode_changed)
 
@@ -85,8 +99,9 @@ func _build_ui() -> void:
 	add_child(root)
 
 	_build_top_bar(root)
-	_build_left_rail(root)
-	_build_objective_card(root)
+	_build_left_dock(root)
+	_build_mission_card(root)
+	_build_raid_banner(root)
 	_build_inspector_panel(root)
 	_build_bottom_build_bar(root)
 	_build_toast_banner(root)
@@ -100,85 +115,73 @@ func _build_top_bar(root: Control) -> void:
 	top.offset_right = -6
 	top.offset_top = 6
 	top.offset_bottom = 58
-	top.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_STEEL, 4, 1, 6))
+	top.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_DARK, 8, 1, 5))
 	root.add_child(top)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 6)
+	hbox.add_theme_constant_override("separation", 5)
 	top.add_child(hbox)
 
-	# Brand emblem pill
-	var brand_box := HBoxContainer.new()
-	brand_box.add_theme_constant_override("separation", 5)
 	var logo := TextureRect.new()
-	logo.texture = load("res://assets/icons/app_icon.svg")
-	logo.custom_minimum_size = Vector2(26, 26)
+	logo.texture = load("res://assets/icons/app_icon.png")
+	logo.custom_minimum_size = Vector2(30, 30)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	brand_box.add_child(logo)
+	hbox.add_child(logo)
 
-	var t_main := Label.new()
-	t_main.text = "GRIDLOCK"
-	t_main.add_theme_font_size_override("font_size", 14)
-	t_main.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
-	brand_box.add_child(t_main)
-	hbox.add_child(brand_box)
+	_sector_btn = Button.new()
+	_sector_btn.text = "SECTOR I"
+	_sector_btn.custom_minimum_size = Vector2(90, 34)
+	ThemeFactory.style_button(_sector_btn, "orange", 11)
+	_sector_btn.pressed.connect(open_sectors_modal)
+	hbox.add_child(_sector_btn)
 
-	var div := ColorRect.new()
-	div.custom_minimum_size = Vector2(1, 28)
-	div.color = ThemeFactory.BORDER_STEEL
-	hbox.add_child(div)
-
-	# Resource telemetry pills
 	var resources := [
-		["credits", "res://assets/icons/icon_credits.svg", ThemeFactory.TEXT_AMBER],
-		["power", "res://assets/icons/icon_power.svg", ThemeFactory.TEXT_CYAN],
-		["water", "res://assets/icons/icon_water.svg", Color(0.28, 0.65, 1.0)],
+		["credits", "res://assets/icons/icon_credits.svg", ThemeFactory.TEXT_GOLD],
+		["power", "res://assets/icons/icon_power.svg", ThemeFactory.TEXT_ORANGE],
+		["water", "res://assets/icons/icon_water.svg", ThemeFactory.TEXT_CYAN],
 		["food", "res://assets/icons/icon_food.svg", ThemeFactory.TEXT_GREEN],
-		["minerals", "res://assets/icons/icon_minerals.svg", Color(0.75, 0.82, 0.90)],
+		["minerals", "res://assets/icons/icon_minerals.svg", Color(0.84, 0.84, 0.88)],
+		["research", "res://assets/icons/icon_research.svg", ThemeFactory.TEXT_VIOLET],
 		["population", "res://assets/icons/icon_population.svg", ThemeFactory.TEXT_PRIMARY],
+		["defense", "res://assets/icons/icon_defense.svg", ThemeFactory.TEXT_CRIMSON],
 	]
 	for r in resources:
-		var pill := _make_resource_pill(str(r[0]), str(r[1]), r[2] as Color)
-		hbox.add_child(pill)
+		hbox.add_child(_make_resource_pill(str(r[0]), str(r[1]), r[2] as Color))
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(spacer)
 
-	# Simulation clock
 	_clock_label = Label.new()
-	_clock_label.text = "DAY 01  06:00"
-	_clock_label.add_theme_font_size_override("font_size", 12)
+	_clock_label.text = "D01 06:00"
+	_clock_label.add_theme_font_size_override("font_size", 11)
 	_clock_label.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
 	hbox.add_child(_clock_label)
 
-	# Speed buttons: Pause, 1x, 2x, 3x
-	var speed_defs := [["II", 0], ["1X", 1], ["2X", 2], ["3X", 3]]
-	for sd in speed_defs:
+	for sd in [["II", 0], ["1X", 1], ["2X", 2], ["3X", 3]]:
 		var sb := Button.new()
 		sb.text = str(sd[0])
-		sb.custom_minimum_size = Vector2(34, 32)
-		ThemeFactory.style_button(sb, "default", 12)
+		sb.custom_minimum_size = Vector2(30, 32)
+		ThemeFactory.style_button(sb, "default", 11)
 		var spd: int = int(sd[1])
 		sb.pressed.connect(func(): GameState.sim.set_speed(spd))
 		hbox.add_child(sb)
 		_speed_buttons.append(sb)
 
-	# Recenter Camera button
 	var rec_btn := Button.new()
 	rec_btn.icon = load("res://assets/icons/icon_recenter.svg")
-	rec_btn.custom_minimum_size = Vector2(34, 32)
+	rec_btn.custom_minimum_size = Vector2(32, 32)
 	rec_btn.tooltip_text = "Recenter Camera"
-	ThemeFactory.style_button(rec_btn, "cyan", 12)
+	ThemeFactory.style_button(rec_btn, "orange", 11)
 	rec_btn.pressed.connect(func(): recenter_requested.emit())
 	hbox.add_child(rec_btn)
 
 
 func _make_resource_pill(key: String, icon_path: String, accent: Color) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(Color(0.075, 0.105, 0.16, 0.9), ThemeFactory.BORDER_STEEL, 4, 1, 4))
-	p.custom_minimum_size = Vector2(88, 38)
+	p.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_CARD, ThemeFactory.BORDER_DARK, 6, 1, 4))
+	p.custom_minimum_size = Vector2(78, 38)
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
@@ -186,7 +189,7 @@ func _make_resource_pill(key: String, icon_path: String, accent: Color) -> Panel
 
 	var ico := TextureRect.new()
 	ico.texture = load(icon_path)
-	ico.custom_minimum_size = Vector2(18, 18)
+	ico.custom_minimum_size = Vector2(16, 16)
 	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hb.add_child(ico)
@@ -195,11 +198,11 @@ func _make_resource_pill(key: String, icon_path: String, accent: Color) -> Panel
 	vb.add_theme_constant_override("separation", -3)
 	var val := Label.new()
 	val.text = "0"
-	val.add_theme_font_size_override("font_size", 13)
+	val.add_theme_font_size_override("font_size", 12)
 	val.add_theme_color_override("font_color", accent)
 	var rate := Label.new()
 	rate.text = "+0/m"
-	rate.add_theme_font_size_override("font_size", 10)
+	rate.add_theme_font_size_override("font_size", 9)
 	rate.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
 	vb.add_child(val)
 	vb.add_child(rate)
@@ -210,134 +213,182 @@ func _make_resource_pill(key: String, icon_path: String, accent: Color) -> Panel
 	return p
 
 
-func _build_left_rail(root: Control) -> void:
+func _build_left_dock(root: Control) -> void:
 	var rail := PanelContainer.new()
 	rail.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	rail.offset_left = 6
-	rail.offset_right = 98
-	rail.offset_top = -110
-	rail.offset_bottom = 110
-	rail.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_STEEL, 4, 1, 5))
+	rail.offset_right = 112
+	rail.offset_top = -152
+	rail.offset_bottom = 152
+	rail.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_DARK, 10, 1, 6))
 	root.add_child(rail)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	rail.add_child(vb)
 
-	_nav_build_btn = _make_rail_button("BUILD", "res://assets/icons/icon_build.svg", "cyan")
+	_nav_build_btn = _make_dock_btn("BUILD", "res://assets/icons/icon_build.svg", "orange")
 	_nav_build_btn.pressed.connect(_on_toggle_build_bar)
 	vb.add_child(_nav_build_btn)
 
-	var b_manage := _make_rail_button("MANAGE", "res://assets/icons/icon_manage.svg", "default")
-	b_manage.pressed.connect(_open_manage_modal)
-	vb.add_child(b_manage)
+	_nav_tech_btn = _make_dock_btn("TECH", "res://assets/icons/icon_research.svg", "violet")
+	_nav_tech_btn.pressed.connect(open_research_modal)
+	vb.add_child(_nav_tech_btn)
 
-	var b_sectors := _make_rail_button("SECTORS", "res://assets/icons/icon_sectors.svg", "default")
-	b_sectors.pressed.connect(_open_sectors_modal)
-	vb.add_child(b_sectors)
+	_nav_ops_btn = _make_dock_btn("OPS", "res://assets/icons/icon_ops.svg", "crimson")
+	_nav_ops_btn.pressed.connect(open_ops_modal)
+	vb.add_child(_nav_ops_btn)
 
-	var b_settings := _make_rail_button("SYSTEM", "res://assets/icons/icon_settings.svg", "default")
-	b_settings.pressed.connect(_open_settings_modal)
-	vb.add_child(b_settings)
+	_nav_sector_btn = _make_dock_btn("SECTORS", "res://assets/icons/icon_sectors.svg", "cyan")
+	_nav_sector_btn.pressed.connect(open_sectors_modal)
+	vb.add_child(_nav_sector_btn)
+
+	var b_emp := _make_dock_btn("EMPIRE", "res://assets/icons/icon_empire.svg", "default")
+	b_emp.pressed.connect(open_empire_modal)
+	vb.add_child(b_emp)
+
+	var b_sys := _make_dock_btn("SYSTEM", "res://assets/icons/icon_settings.svg", "default")
+	b_sys.pressed.connect(open_settings_modal)
+	vb.add_child(b_sys)
 
 
-func _make_rail_button(label_text: String, icon_path: String, accent: String) -> Button:
+func _make_dock_btn(label_text: String, icon_path: String, accent: String) -> Button:
 	var b := Button.new()
 	b.text = " " + label_text
 	b.icon = load(icon_path)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(86, 44)
+	b.custom_minimum_size = Vector2(94, 42)
 	b.expand_icon = false
 	ThemeFactory.style_button(b, accent, 12)
 	return b
 
 
-func _build_objective_card(root: Control) -> void:
-	_objective_panel = PanelContainer.new()
-	_objective_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_objective_panel.offset_left = -250
-	_objective_panel.offset_right = -6
-	_objective_panel.offset_top = 66
-	_objective_panel.offset_bottom = 196
-	_objective_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_STEEL, 4, 1, 8))
-	root.add_child(_objective_panel)
+func _build_mission_card(root: Control) -> void:
+	_mission_panel = PanelContainer.new()
+	_mission_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_mission_panel.offset_left = -295
+	_mission_panel.offset_right = -8
+	_mission_panel.offset_top = 66
+	_mission_panel.offset_bottom = 200
+	_mission_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_PANEL, ThemeFactory.BORDER_ORANGE, 10, 1, 10))
+	root.add_child(_mission_panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	_objective_panel.add_child(vb)
+	vb.add_theme_constant_override("separation", 5)
+	_mission_panel.add_child(vb)
 
-	var hdr := HBoxContainer.new()
-	var title := Label.new()
-	title.text = "THE FOUNDRY"
-	title.add_theme_font_size_override("font_size", 12)
-	title.add_theme_color_override("font_color", ThemeFactory.TEXT_CYAN)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(title)
+	_mission_stage_lbl = Label.new()
+	_mission_stage_lbl.text = "STAGE I — IGNITE THE FOUNDRY"
+	_mission_stage_lbl.add_theme_font_size_override("font_size", 11)
+	_mission_stage_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	vb.add_child(_mission_stage_lbl)
 
-	_obj_status_badge = Label.new()
-	_obj_status_badge.text = "ONLINE"
-	_obj_status_badge.add_theme_font_size_override("font_size", 11)
-	_obj_status_badge.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN)
-	hdr.add_child(_obj_status_badge)
-	vb.add_child(hdr)
+	_mission_goal_lbl = Label.new()
+	_mission_goal_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mission_goal_lbl.add_theme_font_size_override("font_size", 12)
+	_mission_goal_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
+	vb.add_child(_mission_goal_lbl)
 
-	var sub := Label.new()
-	sub.text = "ACTIVE OBJECTIVE"
-	sub.add_theme_font_size_override("font_size", 10)
-	sub.add_theme_color_override("font_color", ThemeFactory.TEXT_AMBER)
-	vb.add_child(sub)
+	_mission_prog_bar = ProgressBar.new()
+	_mission_prog_bar.min_value = 0.0
+	_mission_prog_bar.max_value = 100.0
+	_mission_prog_bar.show_percentage = false
+	_mission_prog_bar.custom_minimum_size = Vector2(0, 8)
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = ThemeFactory.BG_OBSIDIAN
+	bg_sb.set_corner_radius_all(4)
+	var fg_sb := StyleBoxFlat.new()
+	fg_sb.bg_color = ThemeFactory.BORDER_ORANGE
+	fg_sb.set_corner_radius_all(4)
+	_mission_prog_bar.add_theme_stylebox_override("background", bg_sb)
+	_mission_prog_bar.add_theme_stylebox_override("fill", fg_sb)
+	vb.add_child(_mission_prog_bar)
 
-	_obj_surplus_lbl = Label.new()
-	_obj_surplus_lbl.add_theme_font_size_override("font_size", 11)
-	_obj_pop_lbl = Label.new()
-	_obj_pop_lbl.add_theme_font_size_override("font_size", 11)
-	_obj_cmd_lbl = Label.new()
-	_obj_cmd_lbl.add_theme_font_size_override("font_size", 11)
-	vb.add_child(_obj_surplus_lbl)
-	vb.add_child(_obj_pop_lbl)
-	vb.add_child(_obj_cmd_lbl)
+	_mission_prog_lbl = Label.new()
+	_mission_prog_lbl.add_theme_font_size_override("font_size", 11)
+	_mission_prog_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
+	vb.add_child(_mission_prog_lbl)
+
+	_mission_claim_btn = Button.new()
+	_mission_claim_btn.text = "CLAIM MILESTONE REWARD"
+	_mission_claim_btn.custom_minimum_size = Vector2(0, 32)
+	_mission_claim_btn.visible = false
+	ThemeFactory.style_button(_mission_claim_btn, "orange_solid", 12)
+	_mission_claim_btn.pressed.connect(func(): GameState.sim.claim_current_stage_reward())
+	vb.add_child(_mission_claim_btn)
+
+
+func _build_raid_banner(root: Control) -> void:
+	_raid_banner = PanelContainer.new()
+	_raid_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_raid_banner.offset_left = -220
+	_raid_banner.offset_right = 220
+	_raid_banner.offset_top = 66
+	_raid_banner.offset_bottom = 114
+	_raid_banner.visible = false
+	_raid_banner.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(Color(0.24, 0.04, 0.06, 0.96), ThemeFactory.BORDER_CRIMSON, 8, 2, 8))
+	root.add_child(_raid_banner)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	_raid_banner.add_child(hb)
+
+	_raid_lbl = Label.new()
+	_raid_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_raid_lbl.add_theme_font_size_override("font_size", 12)
+	_raid_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.88))
+	hb.add_child(_raid_lbl)
+
+	var boost_btn := Button.new()
+	boost_btn.text = "OVERCHARGE (-150 Cr)"
+	ThemeFactory.style_button(boost_btn, "orange_solid", 11)
+	boost_btn.pressed.connect(func():
+		var r := GameState.sim.trigger_preemptive_defense_boost()
+		if not bool(r["ok"]):
+			_on_alert("Cannot Overcharge", str(r["reason"]), "warning")
+	)
+	hb.add_child(boost_btn)
 
 
 func _build_inspector_panel(root: Control) -> void:
 	_inspector_panel = PanelContainer.new()
-	_inspector_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_inspector_panel.offset_left = -270
-	_inspector_panel.offset_right = -6
-	_inspector_panel.offset_top = -310
-	_inspector_panel.offset_bottom = -6
+	_inspector_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_inspector_panel.offset_left = -310
+	_inspector_panel.offset_right = -8
+	_inspector_panel.offset_top = 66
+	_inspector_panel.offset_bottom = 418
 	_inspector_panel.visible = false
-	_inspector_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_PANEL, ThemeFactory.BORDER_CYAN, 4, 1, 8))
+	_inspector_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_PANEL, ThemeFactory.BORDER_ORANGE, 10, 1, 12))
 	root.add_child(_inspector_panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 6)
 	_inspector_panel.add_child(vb)
 
-	var hdr := HBoxContainer.new()
+	var head := HBoxContainer.new()
+	var tvb := VBoxContainer.new()
+	tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_insp_title = Label.new()
-	_insp_title.add_theme_font_size_override("font_size", 15)
+	_insp_title.add_theme_font_size_override("font_size", 16)
 	_insp_title.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
-	_insp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(_insp_title)
+	_insp_sub = Label.new()
+	_insp_sub.add_theme_font_size_override("font_size", 11)
+	_insp_sub.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	tvb.add_child(_insp_title)
+	tvb.add_child(_insp_sub)
+	head.add_child(tvb)
 
 	var close_btn := Button.new()
 	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(30, 28)
-	ThemeFactory.style_button(close_btn, "default", 11)
+	close_btn.custom_minimum_size = Vector2(30, 30)
+	ThemeFactory.style_button(close_btn, "default", 12)
 	close_btn.pressed.connect(func(): GameState.select_pad(""))
-	hdr.add_child(close_btn)
-	vb.add_child(hdr)
+	head.add_child(close_btn)
+	vb.add_child(head)
 
-	var sub_row := HBoxContainer.new()
-	_insp_sub = Label.new()
-	_insp_sub.add_theme_font_size_override("font_size", 11)
-	_insp_sub.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
-	_insp_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_insp_status = Label.new()
-	_insp_status.add_theme_font_size_override("font_size", 11)
-	sub_row.add_child(_insp_sub)
-	sub_row.add_child(_insp_status)
-	vb.add_child(sub_row)
+	_insp_status.add_theme_font_size_override("font_size", 12)
+	vb.add_child(_insp_status)
 
 	_insp_desc = Label.new()
 	_insp_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -345,87 +396,117 @@ func _build_inspector_panel(root: Control) -> void:
 	_insp_desc.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
 	vb.add_child(_insp_desc)
 
-	var div := ColorRect.new()
-	div.custom_minimum_size = Vector2(0, 1)
-	div.color = ThemeFactory.BORDER_STEEL
-	vb.add_child(div)
+	var sep := HSeparator.new()
+	vb.add_child(sep)
 
 	_insp_stats = Label.new()
 	_insp_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_insp_stats.add_theme_font_size_override("font_size", 11)
+	_insp_stats.add_theme_font_size_override("font_size", 12)
 	_insp_stats.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
-	_insp_stats.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(_insp_stats)
+
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(sp)
 
 	_insp_upgrade_btn = Button.new()
 	_insp_upgrade_btn.custom_minimum_size = Vector2(0, 38)
-	ThemeFactory.style_button(_insp_upgrade_btn, "cyan", 12)
+	ThemeFactory.style_button(_insp_upgrade_btn, "orange_solid", 13)
 	_insp_upgrade_btn.pressed.connect(_on_upgrade_pressed)
 	vb.add_child(_insp_upgrade_btn)
+
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 6)
+	_insp_overclock_btn = Button.new()
+	_insp_overclock_btn.text = "OVERCLOCK"
+	_insp_overclock_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_insp_overclock_btn.custom_minimum_size = Vector2(0, 34)
+	ThemeFactory.style_button(_insp_overclock_btn, "orange", 11)
+	_insp_overclock_btn.pressed.connect(func(): GameState.sim.toggle_overclock(GameState.selected_pad_id))
+	row2.add_child(_insp_overclock_btn)
+
+	_insp_repair_btn = Button.new()
+	_insp_repair_btn.text = "REPAIR"
+	_insp_repair_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_insp_repair_btn.custom_minimum_size = Vector2(0, 34)
+	ThemeFactory.style_button(_insp_repair_btn, "green", 11)
+	_insp_repair_btn.pressed.connect(func():
+		var r := GameState.sim.repair_building(GameState.selected_pad_id)
+		if not bool(r["ok"]):
+			_on_alert("Repair Failed", str(r["reason"]), "warning")
+	)
+	row2.add_child(_insp_repair_btn)
+	vb.add_child(row2)
 
 	_insp_remove_btn = Button.new()
 	_insp_remove_btn.text = "DECOMMISSION (50% REFUND)"
 	_insp_remove_btn.custom_minimum_size = Vector2(0, 32)
-	ThemeFactory.style_button(_insp_remove_btn, "red", 10)
-	_insp_remove_btn.pressed.connect(_on_remove_pressed)
+	ThemeFactory.style_button(_insp_remove_btn, "crimson", 11)
+	_insp_remove_btn.pressed.connect(func():
+		if not GameState.selected_pad_id.is_empty():
+			GameState.sim.remove_building(GameState.selected_pad_id)
+			GameState.select_pad("")
+	)
 	vb.add_child(_insp_remove_btn)
 
 
 func _build_bottom_build_bar(root: Control) -> void:
 	_build_bar = PanelContainer.new()
 	_build_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_build_bar.offset_left = 106
-	_build_bar.offset_right = -6
-	_build_bar.offset_top = -135
-	_build_bar.offset_bottom = -6
+	_build_bar.offset_left = 120
+	_build_bar.offset_right = -10
+	_build_bar.offset_top = -126
+	_build_bar.offset_bottom = -8
 	_build_bar.visible = false
-	_build_bar.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_CYAN, 4, 1, 8))
+	_build_bar.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_ORANGE, 10, 1, 8))
 	root.add_child(_build_bar)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	_build_bar.add_child(vb)
 
-	# Top row inside build bar: pad status + Confirm / Cancel
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 8)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
 	_build_status_lbl = Label.new()
-	_build_status_lbl.text = "Tap an empty glowing build pad to place a facility."
-	_build_status_lbl.add_theme_font_size_override("font_size", 12)
-	_build_status_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
 	_build_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(_build_status_lbl)
+	_build_status_lbl.add_theme_font_size_override("font_size", 12)
+	_build_status_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	top_row.add_child(_build_status_lbl)
 
 	_build_confirm_btn = Button.new()
-	_build_confirm_btn.text = "CONFIRM BUILD"
-	_build_confirm_btn.custom_minimum_size = Vector2(120, 34)
-	ThemeFactory.style_button(_build_confirm_btn, "green", 12)
-	_build_confirm_btn.pressed.connect(_on_confirm_build)
-	hdr.add_child(_build_confirm_btn)
+	_build_confirm_btn.text = "CONSTRUCT FACILITY"
+	_build_confirm_btn.custom_minimum_size = Vector2(168, 32)
+	ThemeFactory.style_button(_build_confirm_btn, "orange_solid", 12)
+	_build_confirm_btn.pressed.connect(_on_confirm_build_pressed)
+	top_row.add_child(_build_confirm_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "CANCEL"
-	cancel_btn.custom_minimum_size = Vector2(72, 34)
-	ThemeFactory.style_button(cancel_btn, "red", 11)
+	cancel_btn.custom_minimum_size = Vector2(76, 32)
+	ThemeFactory.style_button(cancel_btn, "crimson", 12)
 	cancel_btn.pressed.connect(func(): GameState.cancel_build_mode())
-	hdr.add_child(cancel_btn)
-	vb.add_child(hdr)
+	top_row.add_child(cancel_btn)
+	vb.add_child(top_row)
 
-	# Cards row for all 5 buildable facilities
+	var scroll := ScrollContainer.new()
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.custom_minimum_size = Vector2(0, 62)
+	vb.add_child(scroll)
+
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 6)
-	vb.add_child(cards)
+	scroll.add_child(cards)
 
 	for type_id in BuildingCatalog.BUILD_MENU_ORDER:
 		var def := BuildingCatalog.get_def(type_id)
 		var cost: Dictionary = def["cost"]
 		var btn := Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(90, 60)
-		btn.text = "%s\n%d CR | %d MIN" % [str(def["name"]), int(cost["credits"]), int(cost["minerals"])]
+		btn.custom_minimum_size = Vector2(138, 56)
+		btn.text = "%s\n%d Cr | %d Min" % [str(def["name"]), int(cost["credits"]), int(cost["minerals"])]
 		ThemeFactory.style_button(btn, "default", 11)
 		var tid := type_id
-		btn.pressed.connect(func(): GameState.enter_build_mode(tid, GameState.build_preview_pad_id))
+		btn.pressed.connect(func(): GameState.enter_build_mode(tid))
 		cards.add_child(btn)
 		_build_card_buttons[type_id] = btn
 
@@ -433,12 +514,13 @@ func _build_bottom_build_bar(root: Control) -> void:
 func _build_toast_banner(root: Control) -> void:
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -200
-	_toast_panel.offset_right = 200
-	_toast_panel.offset_top = 66
-	_toast_panel.offset_bottom = 106
+	_toast_panel.offset_left = -240
+	_toast_panel.offset_right = 240
+	_toast_panel.offset_top = 122
+	_toast_panel.offset_bottom = 160
 	_toast_panel.visible = false
-	_toast_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_PANEL, ThemeFactory.BORDER_AMBER, 4, 1, 6))
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_ORANGE, 8, 1, 8))
 	root.add_child(_toast_panel)
 
 	_toast_label = Label.new()
@@ -451,7 +533,7 @@ func _build_toast_banner(root: Control) -> void:
 func _build_modal_overlay(root: Control) -> void:
 	_modal_backdrop = ColorRect.new()
 	_modal_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_modal_backdrop.color = Color(0.01, 0.02, 0.04, 0.76)
+	_modal_backdrop.color = Color(0.02, 0.02, 0.03, 0.78)
 	_modal_backdrop.visible = false
 	root.add_child(_modal_backdrop)
 
@@ -459,196 +541,191 @@ func _build_modal_overlay(root: Control) -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal_backdrop.add_child(center)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(480, 340)
-	card.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_CYAN, 6, 1, 12))
-	center.add_child(card)
+	var box := PanelContainer.new()
+	box.custom_minimum_size = Vector2(760, 480)
+	box.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_ORANGE, 12, 1, 14))
+	center.add_child(box)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
-	card.add_child(vb)
+	box.add_child(vb)
 
-	var hdr := HBoxContainer.new()
+	var head := HBoxContainer.new()
 	_modal_title = Label.new()
-	_modal_title.add_theme_font_size_override("font_size", 16)
-	_modal_title.add_theme_color_override("font_color", ThemeFactory.TEXT_CYAN)
 	_modal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(_modal_title)
+	_modal_title.add_theme_font_size_override("font_size", 18)
+	_modal_title.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	head.add_child(_modal_title)
 
 	var close_b := Button.new()
 	close_b.text = "CLOSE"
-	close_b.custom_minimum_size = Vector2(76, 32)
-	ThemeFactory.style_button(close_b, "default", 11)
-	close_b.pressed.connect(func(): _modal_backdrop.visible = false)
-	hdr.add_child(close_b)
-	vb.add_child(hdr)
+	close_b.custom_minimum_size = Vector2(80, 34)
+	ThemeFactory.style_button(close_b, "crimson", 12)
+	close_b.pressed.connect(_close_modal)
+	head.add_child(close_b)
+	vb.add_child(head)
 
-	var div := ColorRect.new()
-	div.custom_minimum_size = Vector2(0, 1)
-	div.color = ThemeFactory.BORDER_STEEL
-	vb.add_child(div)
+	vb.add_child(HSeparator.new())
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
 
 	_modal_body = VBoxContainer.new()
+	_modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_modal_body.add_theme_constant_override("separation", 8)
-	_modal_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(_modal_body)
+	scroll.add_child(_modal_body)
 
 
+func _close_modal() -> void:
+	_modal_backdrop.visible = false
+	_active_modal_kind = ""
+
+
+func _open_modal(title: String, kind: String) -> void:
+	_modal_title.text = title
+	_active_modal_kind = kind
+	for c in _modal_body.get_children():
+		c.queue_free()
+	_modal_backdrop.visible = true
+
+
+# =============================================================================
+# LIVE UI REFRESH
+# =============================================================================
 func _refresh_all() -> void:
 	var s := GameState.sim
-	(_res_labels["credits"] as Label).text = _fmt_num(s.credits)
-	_set_rate_label("credits", float(s.rates["credits"]))
+	var sec := SectorData.get_sector(s.active_sector_id)
+	_sector_btn.text = str(sec["code"])
 
-	var p_lbl := _res_labels["power"] as Label
-	p_lbl.text = "%+d MW" % int(round(s.power_net))
-	p_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_CYAN if s.power_net >= 0.0 else ThemeFactory.TEXT_RED)
-	(_rate_labels["power"] as Label).text = "%d / %d" % [int(round(s.power_produced)), int(round(s.power_consumed))]
-
-	(_res_labels["water"] as Label).text = _fmt_num(s.water)
-	_set_rate_label("water", float(s.rates["water"]))
-
-	(_res_labels["food"] as Label).text = _fmt_num(s.food)
-	_set_rate_label("food", float(s.rates["food"]))
-
-	(_res_labels["minerals"] as Label).text = _fmt_num(s.minerals)
-	_set_rate_label("minerals", float(s.rates["minerals"]))
-
-	(_res_labels["population"] as Label).text = "%d / %d" % [int(s.population), s.housing_capacity]
-	(_rate_labels["population"] as Label).text = "Morale %d%%" % int(round(s.morale))
+	_set_pill("credits", _fmt(s.credits), _fmt_rate(float(s.rates["credits"])))
+	_set_pill("power", "%+.0f" % s.power_net, "%d/%d MW" % [int(s.power_produced), int(s.power_consumed)], s.power_net >= 0.0)
+	_set_pill("water", _fmt(s.water), _fmt_rate(float(s.rates["water"])), float(s.rates["water"]) >= 0.0)
+	_set_pill("food", _fmt(s.food), _fmt_rate(float(s.rates["food"])), float(s.rates["food"]) >= 0.0)
+	_set_pill("minerals", _fmt(s.minerals), _fmt_rate(float(s.rates["minerals"])))
+	_set_pill("research", _fmt(s.research), _fmt_rate(float(s.rates["research"])))
+	_set_pill("population", "%d/%d" % [int(s.population), s.housing_capacity], "OVERCAP!" if s.overcrowded else ("Morale %d%%" % int(s.morale)), not s.overcrowded)
+	_set_pill("defense", "%d DEF" % int(round(s.defense_rating)), "Threat %d%%" % int(round(s.threat_level)), s.threat_level < 75.0)
 
 	var hr := int(floor(s.hour))
 	var mn := int(floor((s.hour - float(hr)) * 60.0))
-	_clock_label.text = "DAY %02d  %02d:%02d" % [s.day, hr, mn]
+	_clock_label.text = "D%02d %02d:%02d" % [s.day, hr, mn]
 
 	for i in range(_speed_buttons.size()):
-		ThemeFactory.style_button(_speed_buttons[i], "cyan" if s.sim_speed == i else "default", 12)
+		ThemeFactory.style_button(_speed_buttons[i], "orange_solid" if i == s.sim_speed else "default", 11)
 
-	# Objective card
-	var obj := s.get_objective_status()
-	_obj_surplus_lbl.text = "%s Resource Surplus" % ("[OK]" if bool(obj["surplus_ok"]) else "[  ]")
-	_obj_surplus_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN if bool(obj["surplus_ok"]) else ThemeFactory.TEXT_PRIMARY)
+	# Dynamic dock notifications
+	var aff_tech := s.count_affordable_techs()
+	_nav_tech_btn.text = " TECH (%d)" % aff_tech if aff_tech > 0 else " TECH"
+	_nav_ops_btn.text = " OPS (%ds)" % int(ceil(float(s.active_op["remaining"]))) if not s.active_op.is_empty() else " OPS"
+	_nav_sector_btn.text = " SECTORS %d/5" % s.unlocked_sectors.size()
 
-	_obj_pop_lbl.text = "%s Population %d / %d" % [("[OK]" if bool(obj["pop_ok"]) else "[  ]"), int(obj["pop_current"]), int(obj["pop_target"])]
-	_obj_pop_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN if bool(obj["pop_ok"]) else ThemeFactory.TEXT_PRIMARY)
+	# Mission Card
+	var st := s.get_current_stage_status()
+	_mission_stage_lbl.text = str(st["title"])
+	_mission_goal_lbl.text = str(st["goal_text"])
+	_mission_prog_bar.value = float(st["progress"]) * 100.0
+	_mission_prog_lbl.text = str(st["progress_text"])
+	_mission_claim_btn.visible = bool(st["ready"])
+	_mission_panel.visible = not _inspector_panel.visible
 
-	_obj_cmd_lbl.text = "%s Command Lv %d / %d" % [("[OK]" if bool(obj["cmd_ok"]) else "[  ]"), int(obj["cmd_level"]), int(obj["cmd_target"])]
-	_obj_cmd_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN if bool(obj["cmd_ok"]) else ThemeFactory.TEXT_PRIMARY)
+	# Raid Banner
+	_raid_banner.visible = s.raid_active
+	if s.raid_active:
+		_raid_lbl.text = "RAID: %s (%ds)  |  ATK %d vs DEF %d" % [s.raid_faction, int(ceil(s.raid_timer)), int(round(s.raid_strength)), int(round(s.defense_rating))]
 
-	if bool(obj["completed"]):
-		_obj_status_badge.text = "STABILIZED"
-		_obj_status_badge.add_theme_color_override("font_color", ThemeFactory.TEXT_CYAN)
-	elif s.power_net < 0.0:
-		_obj_status_badge.text = "LOW POWER"
-		_obj_status_badge.add_theme_color_override("font_color", ThemeFactory.TEXT_RED)
-	else:
-		_obj_status_badge.text = "ONLINE"
-		_obj_status_badge.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN)
-
-	if _inspector_panel.visible and not GameState.selected_pad_id.is_empty():
-		_refresh_inspector(GameState.selected_pad_id)
+	if _inspector_panel.visible:
+		_refresh_inspector()
 	if _build_bar.visible:
 		_refresh_build_bar()
 
 
-func _set_rate_label(key: String, rate_val: float) -> void:
-	var lbl := _rate_labels[key] as Label
-	lbl.text = "%+d/m" % int(round(rate_val))
-	if rate_val > 0.1:
-		lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN)
-	elif rate_val < -0.1:
-		lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_RED)
-	else:
-		lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
+func _set_pill(key: String, val_text: String, sub_text: String, positive: bool = true) -> void:
+	if _res_labels.has(key):
+		(_res_labels[key] as Label).text = val_text
+	if _rate_labels.has(key):
+		var rl: Label = _rate_labels[key]
+		rl.text = sub_text
+		rl.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED if positive else ThemeFactory.TEXT_CRIMSON)
 
 
+func _fmt(v: float) -> String:
+	if v >= 10000.0:
+		return "%.1fK" % (v / 1000.0)
+	return str(int(round(v)))
+
+
+func _fmt_rate(r: float) -> String:
+	return "%+.0f/m" % r
+
+
+# =============================================================================
+# INSPECTOR & BUILD BAR
+# =============================================================================
 func _on_selection_changed(pad_id: String) -> void:
-	if pad_id.is_empty() or not GameState.sim.buildings.has(pad_id):
+	var bmap := GameState.sim.get_active_buildings()
+	if pad_id.is_empty() or not bmap.has(pad_id):
 		_inspector_panel.visible = false
-		_objective_panel.visible = not GameState.build_mode_active
+		_mission_panel.visible = true
 		return
 	_inspector_panel.visible = true
-	_objective_panel.visible = false
-	_refresh_inspector(pad_id)
+	_mission_panel.visible = false
+	_refresh_inspector()
 
 
-func _refresh_inspector(pad_id: String) -> void:
-	if not GameState.sim.buildings.has(pad_id):
+func _refresh_inspector() -> void:
+	var pid := GameState.selected_pad_id
+	var bmap := GameState.sim.get_active_buildings()
+	if pid.is_empty() or not bmap.has(pid):
 		_inspector_panel.visible = false
-		_objective_panel.visible = not GameState.build_mode_active
+		_mission_panel.visible = true
 		return
-	var b: BuildingInstance = GameState.sim.buildings[pad_id]
+	var b: BuildingInstance = bmap[pid]
 	var def := b.get_def()
-	var mult := BuildingCatalog.get_level_multiplier(b.level)
+	var max_lvl := GameState.sim.get_max_building_level()
 
-	_insp_title.text = b.get_display_name().to_upper()
-	_insp_sub.text = "%s  |  LV %d / %d" % [str(def["category"]).to_upper(), b.level, int(def["max_level"])]
-	_insp_status.text = b.get_state_label()
-	_insp_status.add_theme_color_override(
-		"font_color",
-		ThemeFactory.TEXT_GREEN if b.state == BuildingInstance.State.OPERATIONAL else (ThemeFactory.TEXT_AMBER if b.state == BuildingInstance.State.UNDER_CONSTRUCTION else ThemeFactory.TEXT_RED)
-	)
+	_insp_title.text = b.get_display_name()
+	_insp_sub.text = "LEVEL %d / %d  •  %s" % [b.level, max_lvl, str(def["category"]).to_upper()]
+	_insp_status.text = "STATUS: %s  (HP %d%%)" % [b.get_state_label(), int(round(b.health))]
+	_insp_status.add_theme_color_override("font_color", ThemeFactory.TEXT_CRIMSON if b.health < 99.0 else ThemeFactory.TEXT_GREEN)
 	_insp_desc.text = str(def["description"])
 
-	var lines: PackedStringArray = []
-	var p_out: float = float(def["power_output"]) * mult
-	var p_dem: float = float(def["power_demand"]) * (1.0 + 0.35 * float(b.level - 1))
-	if p_out > 0.0:
-		lines.append("Power Output: +%d MW" % int(round(p_out)))
-	if p_dem > 0.0:
-		lines.append("Power Demand: -%d MW" % int(round(p_dem)))
+	var mult := BuildingCatalog.get_level_multiplier(b.level) * (1.35 if b.overclocked else 1.0)
+	var lines: Array[String] = []
+	if float(def["power_output"]) > 0.0:
+		lines.append("Power Output: +%.0f MW" % (float(def["power_output"]) * mult))
+	if float(def["power_demand"]) > 0.0:
+		lines.append("Power Demand: -%.0f MW" % (float(def["power_demand"]) * (1.0 + 0.35 * float(b.level - 1)) * (1.35 if b.overclocked else 1.0)))
+	if int(def["housing"]) > 0:
+		lines.append("Housing Cap: +%d Citizens" % int(round(float(def["housing"]) * mult)))
+	if float(def["defense"]) > 0.0:
+		lines.append("Defense Rating: +%.0f" % (float(def["defense"]) * mult))
 	var prod: Dictionary = def["production"]
-	for k in ["credits", "minerals", "water", "food"]:
-		var v: float = float(prod.get(k, 0.0)) * mult * b.efficiency
-		if v > 0.1:
-			lines.append("%s Output: +%d / min" % [k.capitalize(), int(round(v))])
-	var housing: int = int(round(float(def["housing"]) * mult))
-	if housing > 0:
-		lines.append("Housing Capacity: +%d Citizens" % housing)
-	lines.append("Efficiency: %d%%" % int(round(b.efficiency * 100.0)))
+	for k in ["credits", "minerals", "water", "food", "research"]:
+		if float(prod.get(k, 0.0)) > 0.0:
+			lines.append("%s: +%.0f / min" % [k.capitalize(), float(prod[k]) * mult])
 	_insp_stats.text = "\n".join(lines)
 
-	var upg := GameState.sim.can_upgrade_building(pad_id)
-	if b.can_upgrade():
-		var cost := BuildingCatalog.get_upgrade_cost(b.type_id, b.level)
-		_insp_upgrade_btn.text = "UPGRADE TO LV %d  (%d CR | %d MIN)" % [b.level + 1, int(cost["credits"]), int(cost["minerals"])]
-		_insp_upgrade_btn.disabled = not bool(upg["ok"])
+	var upg := GameState.sim.can_upgrade_building(pid)
+	if bool(upg["ok"]):
+		var c: Dictionary = upg["cost"]
+		_insp_upgrade_btn.text = "UPGRADE LV %d  (%d Cr | %d Min)" % [b.level + 1, int(c["credits"]), int(c["minerals"])]
+		_insp_upgrade_btn.disabled = false
 	else:
-		_insp_upgrade_btn.text = "MAX LEVEL REACHED" if b.state != BuildingInstance.State.UNDER_CONSTRUCTION else "CONSTRUCTING..."
+		_insp_upgrade_btn.text = str(upg["reason"])
 		_insp_upgrade_btn.disabled = true
 
+	_insp_overclock_btn.text = "OVERCLOCK: ON" if b.overclocked else "OVERCLOCK (+35%)"
+	_insp_repair_btn.visible = b.health < 99.0
 	_insp_remove_btn.visible = bool(def.get("removable", true))
 
 
-func _on_build_mode_changed(active: bool, _type_id: String, _target_pad_id: String) -> void:
-	_build_bar.visible = active
-	_objective_panel.visible = not active and GameState.selected_pad_id.is_empty()
-	ThemeFactory.style_button(_nav_build_btn, "amber" if active else "cyan", 12)
-	if active:
-		_refresh_build_bar()
-
-
-func _refresh_build_bar() -> void:
-	for tid in _build_card_buttons:
-		var btn: Button = _build_card_buttons[tid]
-		ThemeFactory.style_button(btn, "cyan" if tid == GameState.build_type_id else "default", 11)
-
-	if GameState.build_preview_pad_id.is_empty():
-		_build_status_lbl.text = "All pads occupied or tap an empty glowing pad."
-		_build_status_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_AMBER)
-		_build_confirm_btn.disabled = true
+func _on_upgrade_pressed() -> void:
+	if GameState.selected_pad_id.is_empty():
 		return
-
-	var pad := SectorData.get_pad(GameState.build_preview_pad_id)
-	var def := BuildingCatalog.get_def(GameState.build_type_id)
-	var check := GameState.sim.can_place_building(GameState.build_preview_pad_id, GameState.build_type_id)
-	if bool(check["ok"]):
-		_build_status_lbl.text = "READY: %s on %s" % [str(def["name"]), str(pad.get("label", GameState.build_preview_pad_id))]
-		_build_status_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN)
-		_build_confirm_btn.disabled = false
-	else:
-		_build_status_lbl.text = "CANNOT BUILD: %s" % str(check["reason"])
-		_build_status_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_RED)
-		_build_confirm_btn.disabled = true
+	var r := GameState.sim.upgrade_building(GameState.selected_pad_id)
+	if not bool(r["ok"]):
+		_on_alert("Cannot Upgrade", str(r["reason"]), "warning")
 
 
 func _on_toggle_build_bar() -> void:
@@ -658,224 +735,353 @@ func _on_toggle_build_bar() -> void:
 		GameState.enter_build_mode(BuildingCatalog.BUILD_MENU_ORDER[0])
 
 
-func _on_confirm_build() -> void:
-	var res := GameState.confirm_build()
-	if not bool(res.get("ok", false)):
-		_show_toast(str(res.get("reason", "Cannot construct")))
+func _on_build_mode_changed(active: bool, _type_id: String, _pad_id: String) -> void:
+	_build_bar.visible = active
+	if active:
+		_refresh_build_bar()
 
 
-func _on_upgrade_pressed() -> void:
-	if GameState.selected_pad_id.is_empty():
-		return
-	var res := GameState.sim.upgrade_building(GameState.selected_pad_id)
-	if bool(res.get("ok", false)):
-		SaveManager.save_game(GameState.sim, SaveManager.AUTOSAVE_SLOT)
+func _refresh_build_bar() -> void:
+	var tid := GameState.build_type_id
+	var pid := GameState.build_preview_pad_id
+	for k in _build_card_buttons:
+		var btn: Button = _build_card_buttons[k]
+		var def := BuildingCatalog.get_def(k)
+		var locked := not GameState.sim.has_tech(str(def.get("required_tech", "")))
+		ThemeFactory.style_button(btn, "orange_solid" if k == tid else ("crimson" if locked else "default"), 11)
+	if pid.is_empty():
+		_build_status_lbl.text = "Sector pads are full! Unlock a new Sector on the Sector Map."
+		_build_confirm_btn.disabled = true
 	else:
-		_show_toast(str(res.get("reason", "Cannot upgrade")))
+		var chk := GameState.sim.can_place_building(pid, tid)
+		var pad := SectorData.get_pad(pid)
+		var def := BuildingCatalog.get_def(tid)
+		_build_status_lbl.text = "%s -> %s  (%s)" % [str(def["name"]), str(pad["label"]), str(chk["reason"])]
+		_build_confirm_btn.disabled = not bool(chk["ok"])
 
 
-func _on_remove_pressed() -> void:
-	if GameState.selected_pad_id.is_empty():
-		return
-	if GameState.sim.remove_building(GameState.selected_pad_id):
-		GameState.select_pad("")
-		SaveManager.save_game(GameState.sim, SaveManager.AUTOSAVE_SLOT)
-		_show_toast("Facility decommissioned. 50% resources recovered.")
+func _on_confirm_build_pressed() -> void:
+	var r := GameState.confirm_build()
+	if not bool(r["ok"]):
+		_on_alert("Cannot Build", str(r["reason"]), "warning")
 
 
-func _on_alert(title: String, message: String, _severity: String) -> void:
-	_show_toast("%s — %s" % [title.to_upper(), message])
+# =============================================================================
+# MODAL 1: RESEARCH & DEVELOPMENT TREE (12 TECHNOLOGIES)
+# =============================================================================
+func open_research_modal() -> void:
+	_open_modal("RESEARCH & DEVELOPMENT  (Available: %d Res | %d Cr)" % [int(GameState.sim.research), int(GameState.sim.credits)], "research")
+	var branches := ["Power & Grid", "Civic & Industry", "Defense & Ops", "Experimental"]
+	for br in branches:
+		var hdr := Label.new()
+		hdr.text = br.to_upper()
+		hdr.add_theme_font_size_override("font_size", 12)
+		hdr.add_theme_color_override("font_color", ThemeFactory.TEXT_VIOLET)
+		_modal_body.add_child(hdr)
 
-
-func _show_toast(msg: String) -> void:
-	_toast_label.text = msg
-	_toast_panel.visible = true
-	_toast_timer = 3.4
-
-
-func _clear_modal() -> void:
-	for c in _modal_body.get_children():
-		c.queue_free()
-
-
-func _open_manage_modal() -> void:
-	_clear_modal()
-	_modal_title.text = "SECTOR 01 — ECONOMY & WORKFORCE"
-	var s := GameState.sim
-	var info := Label.new()
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_size_override("font_size", 13)
-	info.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
-	info.text = (
-		"Active Facilities: %d / %d Build Pads\n"
-		+ "Power Grid: %d MW Produced / %d MW Consumed (Efficiency: %d%%)\n"
-		+ "Water Network: %d stored (%+d/min)\n"
-		+ "Food Supply: %d stored (%+d/min)\n"
-		+ "Population: %d / %d Housing Capacity | Morale: %d%%\n\n"
-		+ "Tip: Tap any empty glowing pad on the deck or press BUILD to expand Sector 01."
-	) % [
-		s.buildings.size(),
-		SectorData.PADS.size(),
-		int(round(s.power_produced)),
-		int(round(s.power_consumed)),
-		int(round(s.grid_efficiency * 100.0)),
-		int(s.water),
-		int(round(float(s.rates["water"]))),
-		int(s.food),
-		int(round(float(s.rates["food"]))),
-		int(s.population),
-		s.housing_capacity,
-		int(round(s.morale)),
-	]
-	_modal_body.add_child(info)
-	_modal_backdrop.visible = true
-
-
-func _open_sectors_modal() -> void:
-	_clear_modal()
-	_modal_title.text = "SUBTERRANEAN SECTOR MAP"
-	var sectors := [
-		["SECTOR 01 — THE FOUNDRY", "ONLINE  |  Active Outpost", ThemeFactory.TEXT_GREEN],
-		["SECTOR 02 — THE RESERVOIR", "LOCKED  |  Phase 3 Expansion (Aquifer Caverns)", ThemeFactory.TEXT_MUTED],
-		["SECTOR 03 — THE DEEPWORKS", "LOCKED  |  Phase 3 Expansion (Heavy Minerals)", ThemeFactory.TEXT_MUTED],
-		["SECTOR 04 — THE NEON DISTRICT", "LOCKED  |  Commerce & High-Density Civic", ThemeFactory.TEXT_MUTED],
-		["SECTOR 05 — THE ARCHIVE", "LOCKED  |  Lost Research Infrastructure", ThemeFactory.TEXT_MUTED],
-		["SECTOR 06 — THE BLACK REACH", "LOCKED  |  Hostile Frontier & Deep Core", ThemeFactory.TEXT_RED],
-	]
-	for item in sectors:
-		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_CARD, ThemeFactory.BORDER_STEEL, 4, 1, 8))
-		var hb := HBoxContainer.new()
-		var n := Label.new()
-		n.text = str(item[0])
-		n.add_theme_font_size_override("font_size", 12)
-		n.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
-		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var st := Label.new()
-		st.text = str(item[1])
-		st.add_theme_font_size_override("font_size", 11)
-		st.add_theme_color_override("font_color", item[2] as Color)
-		hb.add_child(n)
-		hb.add_child(st)
-		row.add_child(hb)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
 		_modal_body.add_child(row)
-	_modal_backdrop.visible = true
+
+		for t in TechCatalog.TECHS:
+			if str(t["branch"]) != br:
+				continue
+			var tid: String = str(t["id"])
+			var owned := GameState.sim.unlocked_techs.has(tid)
+			var chk := GameState.sim.can_research_tech(tid)
+			var card := PanelContainer.new()
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var brd := ThemeFactory.BORDER_GREEN if owned else (ThemeFactory.BORDER_VIOLET if bool(chk["ok"]) else ThemeFactory.BORDER_DARK)
+			card.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_CARD, brd, 8, 1, 8))
+			row.add_child(card)
+
+			var cvb := VBoxContainer.new()
+			cvb.add_theme_constant_override("separation", 4)
+			card.add_child(cvb)
+
+			var nm := Label.new()
+			nm.text = str(t["name"])
+			nm.add_theme_font_size_override("font_size", 13)
+			nm.add_theme_color_override("font_color", ThemeFactory.TEXT_GREEN if owned else ThemeFactory.TEXT_PRIMARY)
+			cvb.add_child(nm)
+
+			var ds := Label.new()
+			ds.text = str(t["description"])
+			ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ds.add_theme_font_size_override("font_size", 10)
+			ds.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
+			cvb.add_child(ds)
+
+			var btn := Button.new()
+			if owned:
+				btn.text = "UNLOCKED"
+				btn.disabled = true
+				ThemeFactory.style_button(btn, "green", 11)
+			else:
+				var c: Dictionary = t["cost"]
+				btn.text = "%d Res | %d Cr" % [int(c["research"]), int(c["credits"])]
+				btn.disabled = not bool(chk["ok"])
+				ThemeFactory.style_button(btn, "violet" if bool(chk["ok"]) else "default", 11)
+				btn.pressed.connect(func():
+					GameState.sim.unlock_tech(tid)
+					open_research_modal()
+				)
+			cvb.add_child(btn)
 
 
-func _open_settings_modal() -> void:
-	_clear_modal()
-	_modal_title.text = "SYSTEM — GRAPHICS, HUD ZOOM & SAVES"
+# =============================================================================
+# MODAL 2: COVERT OPERATIONS (WITH BESPOKE OPS BANNER ARTWORK)
+# =============================================================================
+func open_ops_modal() -> void:
+	_open_modal("SHADOW OPERATIONS COMMAND", "ops")
 
-	# HUD Scale / Zoom Selector
-	var z_lbl := Label.new()
-	z_lbl.text = "HUD ZOOM SCALE (TOUCH MAGNIFICATION)"
-	z_lbl.add_theme_font_size_override("font_size", 11)
-	z_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_AMBER)
-	_modal_body.add_child(z_lbl)
+	var banner := TextureRect.new()
+	banner.texture = load("res://assets/textures/ops_banner.png")
+	banner.custom_minimum_size = Vector2(0, 140)
+	banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_modal_body.add_child(banner)
 
-	var z_row := HBoxContainer.new()
-	z_row.add_theme_constant_override("separation", 6)
-	var zoom_opts := [
-		["100% (DEF)", 1.0],
-		["110%", 1.10],
-		["120%", 1.20],
-		["130%", 1.30]
-	]
-	for z_opt in zoom_opts:
-		var zb := Button.new()
-		zb.text = str(z_opt[0])
-		zb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		zb.custom_minimum_size = Vector2(0, 36)
-		var z_val: float = float(z_opt[1])
-		var is_sel := absf(_hud_scale_factor - z_val) < 0.05
-		ThemeFactory.style_button(zb, "cyan" if is_sel else "default", 12)
-		zb.pressed.connect(func():
-			_apply_hud_zoom(z_val)
-			_open_settings_modal()
+	if not GameState.sim.active_op.is_empty():
+		var op := GameState.sim.active_op
+		var act := Label.new()
+		act.text = "ACTIVE OPERATION: %s — %d seconds remaining (Success Chance: %d%%)" % [str(op["name"]), int(ceil(float(op["remaining"]))), int(round(float(op["success_chance"])))]
+		act.add_theme_font_size_override("font_size", 13)
+		act.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+		_modal_body.add_child(act)
+
+	for op in OpsAndEventsCatalog.OPERATIONS:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_CARD, ThemeFactory.BORDER_DARK, 8, 1, 10))
+		_modal_body.add_child(card)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		card.add_child(hb)
+
+		var lvb := VBoxContainer.new()
+		lvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var title := Label.new()
+		var chance := int(round(GameState.sim.get_op_success_chance(op)))
+		title.text = "%s  [%s  •  %d%% SUCCESS]" % [str(op["name"]), str(op["risk_label"]), chance]
+		title.add_theme_font_size_override("font_size", 13)
+		title.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
+		lvb.add_child(title)
+
+		var desc := Label.new()
+		desc.text = str(op["description"])
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.add_theme_font_size_override("font_size", 11)
+		desc.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
+		lvb.add_child(desc)
+
+		var rw: Dictionary = op["rewards"]
+		var rlbl := Label.new()
+		rlbl.text = "Reward: +%d Cr | +%d Min | +%d Res" % [int(rw.get("credits", 0)), int(rw.get("minerals", 0)), int(rw.get("research", 0))]
+		rlbl.add_theme_font_size_override("font_size", 11)
+		rlbl.add_theme_color_override("font_color", ThemeFactory.TEXT_GOLD)
+		lvb.add_child(rlbl)
+		hb.add_child(lvb)
+
+		var deploy := Button.new()
+		deploy.text = "DEPLOY\n%d Cr" % int(op["cost_credits"])
+		deploy.custom_minimum_size = Vector2(115, 52)
+		var can_dep := GameState.sim.active_op.is_empty() and GameState.sim.credits >= float(op["cost_credits"])
+		deploy.disabled = not can_dep
+		ThemeFactory.style_button(deploy, "crimson" if can_dep else "default", 12)
+		var oid: String = str(op["id"])
+		deploy.pressed.connect(func():
+			var res := GameState.sim.start_operation(oid)
+			if bool(res["ok"]):
+				_close_modal()
 		)
-		z_row.add_child(zb)
-	_modal_body.add_child(z_row)
+		hb.add_child(deploy)
 
-	# Graphics Quality Profile
-	var q_lbl := Label.new()
-	q_lbl.text = "VISUAL QUALITY PROFILE"
-	q_lbl.add_theme_font_size_override("font_size", 11)
-	q_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_AMBER)
-	_modal_body.add_child(q_lbl)
+
+# =============================================================================
+# MODAL 3: 5-SECTOR INTERACTIVE UNDERGROUND EMPIRE MAP
+# =============================================================================
+func open_sectors_modal() -> void:
+	_open_modal("UNDERGROUND EMPIRE — 5 PLAYABLE SECTORS", "sectors")
+	for s in SectorData.SECTORS:
+		var sid: String = str(s["id"])
+		var unlocked := GameState.sim.unlocked_sectors.has(sid)
+		var is_active := GameState.sim.active_sector_id == sid
+		var b_count: int = (GameState.sim.sector_buildings.get(sid, {}) as Dictionary).size()
+
+		var card := PanelContainer.new()
+		var brd := ThemeFactory.BORDER_ORANGE if is_active else (ThemeFactory.BORDER_CYAN if unlocked else ThemeFactory.BORDER_DARK)
+		card.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_CARD, brd, 8, 1, 10))
+		_modal_body.add_child(card)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		card.add_child(hb)
+
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nm := Label.new()
+		nm.text = "%s — %s  %s" % [str(s["code"]), str(s["name"]), "(ACTIVE)" if is_active else ("(%d/15 Pads)" % b_count if unlocked else "(LOCKED)")]
+		nm.add_theme_font_size_override("font_size", 14)
+		nm.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE if is_active else (ThemeFactory.TEXT_CYAN if unlocked else ThemeFactory.TEXT_MUTED))
+		vb.add_child(nm)
+
+		var sub := Label.new()
+		sub.text = "%s  •  %s" % [str(s["bonus_text"]), str(s["description"])]
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub.add_theme_font_size_override("font_size", 11)
+		sub.add_theme_color_override("font_color", ThemeFactory.TEXT_MUTED)
+		vb.add_child(sub)
+		hb.add_child(vb)
+
+		var act_btn := Button.new()
+		act_btn.custom_minimum_size = Vector2(150, 48)
+		if is_active:
+			act_btn.text = "CURRENT SECTOR"
+			act_btn.disabled = true
+			ThemeFactory.style_button(act_btn, "orange", 11)
+		elif unlocked:
+			act_btn.text = "TRAVEL TO SECTOR"
+			ThemeFactory.style_button(act_btn, "cyan", 12)
+			act_btn.pressed.connect(func():
+				GameState.switch_sector(sid)
+				_close_modal()
+			)
+		else:
+			var chk := GameState.sim.can_unlock_sector(sid)
+			var uc: Dictionary = s["unlock_cost"]
+			act_btn.text = "UNLOCK SECTOR\n%dCr %dM %dR" % [int(uc["credits"]), int(uc["minerals"]), int(uc["research"])] if bool(chk["ok"]) else str(chk["reason"])
+			act_btn.disabled = not bool(chk["ok"])
+			ThemeFactory.style_button(act_btn, "orange_solid" if bool(chk["ok"]) else "default", 11)
+			act_btn.pressed.connect(func():
+				var r := GameState.sim.unlock_sector(sid)
+				if bool(r["ok"]):
+					_close_modal()
+			)
+		hb.add_child(act_btn)
+
+
+# =============================================================================
+# MODAL 4: EMPIRE OVERVIEW & CAMPAIGN ROADMAP
+# =============================================================================
+func open_empire_modal() -> void:
+	_open_modal("EMPIRE COMMAND OVERVIEW", "empire")
+	var s := GameState.sim
+	var stats := Label.new()
+	stats.text = (
+		"Sectors Controlled: %d / 5\n"
+		+ "Empire Population: %d / %d Housing Cap\n"
+		+ "Power Grid: %.0f MW Produced / %.0f MW Consumed (%.0f%% Efficiency)\n"
+		+ "Defense Rating: %.0f  |  Raids Repelled: %d\n"
+		+ "Technologies Unlocked: %d / %d\n"
+		+ "Covert Operations Completed: %d\n"
+		+ "Campaign Progress: Stage %d / 10"
+	) % [
+		s.unlocked_sectors.size(),
+		int(s.population), s.housing_capacity,
+		s.power_produced, s.power_consumed, s.grid_efficiency * 100.0,
+		s.defense_rating, s.raids_repelled_count,
+		s.unlocked_techs.size(), TechCatalog.TECHS.size(),
+		s.ops_completed_count,
+		mini(s.current_stage_index + 1, 10),
+	]
+	stats.add_theme_font_size_override("font_size", 13)
+	stats.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
+	_modal_body.add_child(stats)
+
+
+# =============================================================================
+# MODAL 5: SYSTEM / SETTINGS / SAVE-LOAD
+# =============================================================================
+func open_settings_modal() -> void:
+	_open_modal("SYSTEM & GRAPHICS", "settings")
 
 	var q_row := HBoxContainer.new()
-	q_row.add_theme_constant_override("separation", 6)
+	q_row.add_theme_constant_override("separation", 8)
 	for prof in [GameState.QUALITY_LOW, GameState.QUALITY_MEDIUM, GameState.QUALITY_HIGH]:
-		var qb := Button.new()
-		qb.text = prof
-		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		qb.custom_minimum_size = Vector2(0, 36)
-		ThemeFactory.style_button(qb, "cyan" if GameState.quality_profile == prof else "default", 12)
-		var p_val: String = prof
-		qb.pressed.connect(func():
-			GameState.set_quality_profile(p_val)
-			_open_settings_modal()
+		var b := Button.new()
+		b.text = "QUALITY: " + prof
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ThemeFactory.style_button(b, "orange" if GameState.quality_profile == prof else "default", 12)
+		var p: String = prof
+		b.pressed.connect(func():
+			GameState.set_quality_profile(p)
+			open_settings_modal()
 		)
-		q_row.add_child(qb)
+		q_row.add_child(b)
 	_modal_body.add_child(q_row)
 
-	# Manual Save / Load Slots
-	var s_lbl := Label.new()
-	s_lbl.text = "LOCAL SAVE SLOTS (AUTOSAVE ACTIVE)"
-	s_lbl.add_theme_font_size_override("font_size", 11)
-	s_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_AMBER)
-	_modal_body.add_child(s_lbl)
-
-	for slot_i in range(1, 4):
-		var slot_id := "slot_%d" % slot_i
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var sum := Label.new()
-		sum.text = "Slot %d: %s" % [slot_i, SaveManager.get_slot_summary(slot_id)]
-		sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sum.add_theme_font_size_override("font_size", 11)
-		sum.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
-		row.add_child(sum)
-
-		var save_b := Button.new()
-		save_b.text = "SAVE"
-		save_b.custom_minimum_size = Vector2(68, 30)
-		ThemeFactory.style_button(save_b, "cyan", 11)
-		save_b.pressed.connect(func():
-			SaveManager.save_game(GameState.sim, slot_id)
-			_show_toast("Saved to Slot %d." % slot_i)
-			_open_settings_modal()
-		)
-		row.add_child(save_b)
-
-		var load_b := Button.new()
-		load_b.text = "LOAD"
-		load_b.custom_minimum_size = Vector2(68, 30)
-		load_b.disabled = not SaveManager.has_save(slot_id)
-		ThemeFactory.style_button(load_b, "green", 11)
-		load_b.pressed.connect(func():
-			if GameState.load_slot(slot_id):
-				_modal_backdrop.visible = false
-				_show_toast("Loaded Slot %d." % slot_i)
-		)
-		row.add_child(load_b)
-		_modal_body.add_child(row)
-
-	var reset_b := Button.new()
-	reset_b.text = "NEW CAMPAIGN (RESET SECTOR 01)"
-	reset_b.custom_minimum_size = Vector2(0, 34)
-	ThemeFactory.style_button(reset_b, "red", 11)
-	reset_b.pressed.connect(func():
-		GameState.start_new_campaign()
-		_modal_backdrop.visible = false
-		_show_toast("New Campaign initialized in Sector 01 — The Foundry.")
+	var s_row := HBoxContainer.new()
+	s_row.add_theme_constant_override("separation", 8)
+	var b_save := Button.new()
+	b_save.text = "SAVE EMPIRE"
+	b_save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeFactory.style_button(b_save, "green", 12)
+	b_save.pressed.connect(func():
+		SaveManager.save_game(GameState.sim, SaveManager.MANUAL_SLOT)
+		_on_alert("Saved", "Empire state saved to manual slot.", "success")
 	)
-	_modal_body.add_child(reset_b)
+	s_row.add_child(b_save)
 
-	_modal_backdrop.visible = true
+	var b_load := Button.new()
+	b_load.text = "LOAD MANUAL SAVE"
+	b_load.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeFactory.style_button(b_load, "cyan", 12)
+	b_load.pressed.connect(func():
+		if GameState.load_slot(SaveManager.MANUAL_SLOT):
+			_close_modal()
+	)
+	s_row.add_child(b_load)
+
+	var b_new := Button.new()
+	b_new.text = "NEW EMPIRE"
+	b_new.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeFactory.style_button(b_new, "crimson", 12)
+	b_new.pressed.connect(func():
+		GameState.start_new_campaign()
+		_close_modal()
+	)
+	s_row.add_child(b_new)
+	_modal_body.add_child(s_row)
 
 
-func _fmt_num(v: float) -> String:
-	if v >= 10000.0:
-		return "%.1fK" % (v / 1000.0)
-	return str(int(round(v)))
+# =============================================================================
+# DYNAMIC CHOICE EVENT MODAL & TOASTS
+# =============================================================================
+func _on_event_triggered(evt: Dictionary) -> void:
+	_open_modal("INCOMING TRANSMISSION: %s" % str(evt["title"]), "event")
+	var body := Label.new()
+	body.text = str(evt["body"])
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 14)
+	body.add_theme_color_override("font_color", ThemeFactory.TEXT_PRIMARY)
+	_modal_body.add_child(body)
+
+	var choices: Array = evt["choices"]
+	for i in range(choices.size()):
+		var ch: Dictionary = choices[i]
+		var btn := Button.new()
+		btn.text = str(ch["label"])
+		btn.custom_minimum_size = Vector2(0, 44)
+		ThemeFactory.style_button(btn, "orange" if i == 0 else "default", 13)
+		var idx := i
+		btn.pressed.connect(func():
+			var r := GameState.sim.resolve_event_choice(idx)
+			if bool(r["ok"]):
+				_close_modal()
+			else:
+				_on_alert("Cannot Choose", str(r["reason"]), "warning")
+		)
+		_modal_body.add_child(btn)
+
+
+func _on_alert(title: String, message: String, severity: String) -> void:
+	_toast_label.text = "%s — %s" % [title, message]
+	var brd := ThemeFactory.BORDER_ORANGE
+	if severity == "success":
+		brd = ThemeFactory.BORDER_GREEN
+	elif severity == "danger":
+		brd = ThemeFactory.BORDER_CRIMSON
+	_toast_panel.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, brd, 8, 1, 8))
+	_toast_panel.visible = true
+	_toast_timer = 4.5

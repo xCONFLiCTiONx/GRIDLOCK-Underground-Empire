@@ -1,7 +1,6 @@
 extends Node
 
-## Autoload GameState coordinator for GRIDLOCK — Underground Empire.
-## Owns the CitySimulation instance, autosave timer, quality profile, and Android lifecycle hooks.
+## Autoload GameState coordinator for GRIDLOCK 2.0 — Underground Empire.
 
 signal selection_changed(pad_id: String)
 signal build_mode_changed(active: bool, building_type: String, target_pad_id: String)
@@ -20,7 +19,7 @@ var build_preview_pad_id: String = ""
 var quality_profile: String = QUALITY_HIGH
 
 var _autosave_timer: float = 0.0
-const AUTOSAVE_INTERVAL := 30.0
+const AUTOSAVE_INTERVAL := 25.0
 
 
 func _ready() -> void:
@@ -40,7 +39,6 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
-	# Android lifecycle safety: never lose the player's city when backgrounded or closed
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		SaveManager.save_game(sim, SaveManager.AUTOSAVE_SLOT)
 
@@ -50,12 +48,12 @@ func select_pad(pad_id: String) -> void:
 		selected_pad_id = ""
 		selection_changed.emit("")
 		return
-	if sim.buildings.has(pad_id):
+	var bmap := sim.get_active_buildings()
+	if bmap.has(pad_id):
 		cancel_build_mode()
 		selected_pad_id = pad_id
 		selection_changed.emit(pad_id)
 	else:
-		# Empty pad tapped: enter or update build mode
 		selected_pad_id = ""
 		selection_changed.emit("")
 		if not build_mode_active:
@@ -70,10 +68,10 @@ func enter_build_mode(type_id: String, pad_id: String = "") -> void:
 	selection_changed.emit("")
 	build_mode_active = true
 	build_type_id = type_id
+	var bmap := sim.get_active_buildings()
 	if not pad_id.is_empty():
 		build_preview_pad_id = pad_id
-	elif build_preview_pad_id.is_empty() or sim.buildings.has(build_preview_pad_id):
-		# Auto-pick first available empty pad so the holographic preview appears immediately
+	elif build_preview_pad_id.is_empty() or bmap.has(build_preview_pad_id):
 		build_preview_pad_id = _find_first_empty_pad()
 	build_mode_changed.emit(true, build_type_id, build_preview_pad_id)
 
@@ -105,6 +103,16 @@ func cancel_build_mode() -> void:
 		build_mode_changed.emit(false, "", "")
 
 
+func switch_sector(sector_id: String) -> bool:
+	cancel_build_mode()
+	selected_pad_id = ""
+	selection_changed.emit("")
+	var ok := sim.switch_sector(sector_id)
+	if ok:
+		SaveManager.save_game(sim, SaveManager.AUTOSAVE_SLOT)
+	return ok
+
+
 func set_quality_profile(profile: String) -> void:
 	quality_profile = profile
 	quality_changed.emit(profile)
@@ -130,8 +138,9 @@ func load_slot(slot_name: String) -> bool:
 
 
 func _find_first_empty_pad() -> String:
+	var bmap := sim.get_active_buildings()
 	for p in SectorData.PADS:
 		var pid: String = p["id"]
-		if not sim.buildings.has(pid):
+		if not bmap.has(pid):
 			return pid
 	return ""
