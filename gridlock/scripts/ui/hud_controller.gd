@@ -63,10 +63,12 @@ var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer: float = 0.0
 var _hud_scale_factor: float = 1.0
+const UI_CFG_PATH := "user://ui_settings.cfg"
 
 
 func _ready() -> void:
 	layer = 10
+	_load_ui_prefs()
 	_build_ui()
 	_apply_hud_zoom(_hud_scale_factor)
 
@@ -79,9 +81,24 @@ func _ready() -> void:
 	_refresh_all()
 
 
+func _load_ui_prefs() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(UI_CFG_PATH) == OK:
+		_hud_scale_factor = clampf(float(cfg.get_value("ui", "hud_scale", 1.15 if OS.has_feature("android") else 1.0)), 1.0, 1.5)
+	else:
+		_hud_scale_factor = 1.15 if OS.has_feature("android") else 1.0
+
+
+func _save_ui_prefs() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("ui", "hud_scale", _hud_scale_factor)
+	cfg.save(UI_CFG_PATH)
+
+
 func _apply_hud_zoom(scale_val: float) -> void:
-	_hud_scale_factor = scale_val
-	get_window().content_scale_factor = scale_val
+	_hud_scale_factor = clampf(scale_val, 1.0, 1.5)
+	get_window().content_scale_factor = _hud_scale_factor
+	_save_ui_prefs()
 
 
 func _process(delta: float) -> void:
@@ -542,7 +559,7 @@ func _build_modal_overlay(root: Control) -> void:
 	_modal_backdrop.add_child(center)
 
 	var box := PanelContainer.new()
-	box.custom_minimum_size = Vector2(760, 480)
+	box.custom_minimum_size = Vector2(640, 400)
 	box.add_theme_stylebox_override("panel", ThemeFactory.make_panel_style(ThemeFactory.BG_OBSIDIAN, ThemeFactory.BORDER_ORANGE, 12, 1, 14))
 	center.add_child(box)
 
@@ -996,12 +1013,42 @@ func open_empire_modal() -> void:
 func open_settings_modal() -> void:
 	_open_modal("SYSTEM & GRAPHICS", "settings")
 
+	var z_lbl := Label.new()
+	z_lbl.text = "HUD ZOOM / TEXT SCALE  (CURRENT: %d%%)" % int(round(_hud_scale_factor * 100.0))
+	z_lbl.add_theme_font_size_override("font_size", 12)
+	z_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	_modal_body.add_child(z_lbl)
+
+	var z_row := HBoxContainer.new()
+	z_row.add_theme_constant_override("separation", 8)
+	for zv in [1.0, 1.15, 1.30, 1.45]:
+		var zb := Button.new()
+		zb.text = "%d%%" % int(round(zv * 100.0))
+		zb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		zb.custom_minimum_size = Vector2(0, 40)
+		var is_cur := absf(_hud_scale_factor - zv) < 0.03
+		ThemeFactory.style_button(zb, "orange_solid" if is_cur else "default", 13)
+		var target_z: float = zv
+		zb.pressed.connect(func():
+			_apply_hud_zoom(target_z)
+			open_settings_modal()
+		)
+		z_row.add_child(zb)
+	_modal_body.add_child(z_row)
+
+	var q_lbl := Label.new()
+	q_lbl.text = "3D GRAPHICS QUALITY"
+	q_lbl.add_theme_font_size_override("font_size", 12)
+	q_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	_modal_body.add_child(q_lbl)
+
 	var q_row := HBoxContainer.new()
 	q_row.add_theme_constant_override("separation", 8)
 	for prof in [GameState.QUALITY_LOW, GameState.QUALITY_MEDIUM, GameState.QUALITY_HIGH]:
 		var b := Button.new()
-		b.text = "QUALITY: " + prof
+		b.text = prof
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_button(b, "orange" if GameState.quality_profile == prof else "default", 12)
 		var p: String = prof
 		b.pressed.connect(func():
@@ -1010,6 +1057,12 @@ func open_settings_modal() -> void:
 		)
 		q_row.add_child(b)
 	_modal_body.add_child(q_row)
+
+	var s_lbl := Label.new()
+	s_lbl.text = "CAMPAIGN DATA"
+	s_lbl.add_theme_font_size_override("font_size", 12)
+	s_lbl.add_theme_color_override("font_color", ThemeFactory.TEXT_ORANGE)
+	_modal_body.add_child(s_lbl)
 
 	var s_row := HBoxContainer.new()
 	s_row.add_theme_constant_override("separation", 8)
