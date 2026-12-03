@@ -1,43 +1,57 @@
 # GRIDLOCK — Underground Empire
 
-> **BUILD · MANAGE · EXPAND · SURVIVE**  
-> A 3D gothic-cyberpunk subterranean civilization strategy game built with **Godot 4** for **Android** (and desktop testing).
+**GRIDLOCK — Underground Empire is a 3D gothic-cyberpunk subterranean civilization strategy game built with Godot 4 for Android and desktop.**
 
-From a single geothermal stronghold beneath the surface, construct a sprawling subterranean metropolis across **5 distinct underground sectors**, research advanced technologies, deploy covert shadow operations, repel live 3D rival faction raids, and claim total underground hegemony.
+Starting from a single geothermal stronghold beneath the surface, you construct and manage a thriving underground metropolis across 5 simultaneous subterranean sectors, research a 12-node tech tree, launch covert shadow operations, repel live 3D rival faction raids, and pursue the Subterranean Singularity.
+
+---
+
+## Why GRIDLOCK — Underground Empire?
+
+- **Mobile city builders are choked by wait timers and pay-to-win gems** — most strategy games stall progress behind real-money microtransactions and forced online servers.
+- **Flat 2D menus lack atmosphere** — managing a subterranean empire should feel alive with glowing conduits, orbital 3D caverns, freight shuttles, and active plasma turret defense.
+- **Single-map builders run out of strategic depth quickly** — true empire management demands balancing specialized districts, power grids, threat levels, and covert risk/reward.
+- **GRIDLOCK delivers a complete offline 3D strategy experience** — five live multi-sector biomes, real-time 3D raid combat, zero paywalls, and procedural assets rebuilt from a zero-dependency Python pipeline.
 
 ---
 
 ## Key Features
 
-### 5 Playable Subterranean Sectors & Dynamic 3D Biomes
-Expand your empire deeper underground—every unlocked sector runs simultaneously in the live simulation and transforms the 3D cavern atmosphere, lighting, conduits, and resource bonuses:
-- **Sector I — Obsidian Foundry**: Volcanic fissures & industrial viaducts (`+25% Power`, `+25% Minerals`)
-- **Sector II — Sunken Aquifer**: Bioluminescent hydro-basin (`+50% Water`, `+40% Food`)
-- **Sector III — Crystal Deepworks**: Amethyst veins & quantum quarries (`+50% Minerals`, `+45% Research`)
-- **Sector IV — Neon Sprawl**: Black-market cyberpunk metropolis (`+60% Credits`, `+25% Research`)
-- **Sector V — The Abyssal Vault**: Crimson-lit deep-core fortress (`+75% Research`, `+50% Credits`, `+40% Power`)
+- **5 Simultaneous Subterranean Sectors & 3D Biomes** — Expand from *Obsidian Foundry* (`+25% Power/Minerals`) through *Sunken Aquifer* (`+50% Water`, `+40% Food`), *Crystal Deepworks* (`+50% Minerals`, `+45% Research`), *Neon Sprawl* (`+60% Credits`, `+25% Research`), and *The Abyssal Vault* (`+75% Research`, `+50% Credits`, `+40% Power`)—each running live with distinct cavern lighting, conduits, and 15 terraced build pads.
+- **11 Facilities, Level 1–5 Upgrades & Overclocking** — Construct Command & Infrastructure (*Obsidian Citadel*, *Geothermal Reactor*, *Aquifer Bore*, *Bio-Dome Sanctuary*), Civic & Industry (*Habitat Megablock*, *Underground Exchange*, *Deep-Core Foundry*, *Research Nexus*), and Military & Defense (*Aegis Plasma Turret*, *Shadow Ops HQ*, *Aegis Shield Spire*), toggle **Overclock** (`+35% output / +35% power demand`), and unlock Level 4–5 tiers through Research.
+- **Live 3D Rival Faction Raids & Active Defense** — Defend against the *Iron Syndicate*, *Hollow Cartel*, and *Abyssal Swarm* as 3D Raider Drones swarm your cavern while *Aegis Plasma Turrets* and your *Obsidian Citadel* fire live plasma beams; trigger **Emergency Turret Overcharge**, project sector-wide hexagonal shield domes, and salvage Credits & Research from defeated waves.
+- **12-Node Research & Development Tree** — Unlock permanent empire-wide multipliers, auto-repair, the *Aegis Shield Spire*, Level 5 facility tiers, and the **Subterranean Singularity** victory megaproject across four branches (*Power & Grid*, *Civic & Industry*, *Defense & Ops*, *Experimental*).
+- **Shadow Operations & Dynamic Choice Events** — Deploy specialist teams on timed covert missions (*Smuggler Supply Run*, *Syndicate Intel Sweep*, *Rival Reactor Sabotage*, *Deep-Core Extraction*, *Black Vault Heist*) and respond to incoming underground transmissions with immediate strategic trade-offs.
+- **10-Stage Empire Campaign + Endless Mode** — Progress through a 10-stage milestone chain with instant reward payouts from initial Foundry construction to conquering all 5 sectors and completing the Singularity, then continue indefinitely in Endless Mode.
 
-### 11 Facilities, Level 1–5 Upgrades & Overclocking
-Construct and evolve your subterranean skyline across 15 terraced megacity build pads per sector:
-- **Command & Infrastructure**: *Obsidian Citadel*, *Geothermal Reactor*, *Aquifer Bore*, *Bio-Dome Sanctuary*
-- **Civic & Industry**: *Habitat Megablock*, *Underground Exchange*, *Deep-Core Foundry*, *Research Nexus*
-- **Military & Defense**: *Aegis Plasma Turret*, *Shadow Ops HQ*, *Aegis Shield Spire* (projects a sector-wide hexagonal energy dome)
-- Toggle **Overclock (+35% output / +35% power demand)**, repair raid damage, and unlock **Level 4–5** tiers through Research.
+---
 
-### 12-Node Research & Development Tree
-Four specialized branches (*Power & Grid*, *Civic & Industry*, *Defense & Ops*, *Experimental*) unlock permanent empire-wide multipliers, auto-repair, the *Aegis Shield Spire*, Level 5 upgrades, and the **Subterranean Singularity** victory megaproject.
+## How It Works
 
-### Live 3D Rival Faction Raids & Defense
-As your empire grows, Threat builds toward raids from the **Iron Syndicate**, **Hollow Cartel**, and **Abyssal Swarm**:
-- Hostile 3D **Raider Drones** swarm into the cavern while your **Aegis Plasma Turrets** and **Obsidian Citadel** actively fire plasma laser beams to intercept them.
-- Trigger **Emergency Turret Overcharge** during an attack to cut incoming raid strength, salvage Credits & Research from defeated waves, or repair damaged facilities if breached.
+1. **Establish Your Underground Grid** — Tap any terraced pad in Sector I to build power, water, food, and habitat infrastructure around your Obsidian Citadel.
+2. **Optimize & Expand Deeper** — Balance resource surpluses, toggle facility Overclocking, research 12 technologies, and unlock all 5 live subterranean sectors.
+3. **Command Defense & Covert Ops** — Deploy Shadow Operations for high-value loot, respond to dynamic choice events, and intercept live 3D Raider Drone waves with plasma turrets and shield spires.
+4. **Achieve Hegemony** — Complete the 10-stage campaign and construct the Subterranean Singularity, with automatic JSON autosave and manual save slots keeping your empire safe.
 
-### Shadow Operations & Dynamic Events
-- **Shadow Operations Command**: Deploy specialist teams on timed covert missions (*Smuggler Supply Run*, *Syndicate Intel Sweep*, *Rival Reactor Sabotage*, *Deep-Core Extraction*, *Black Vault Heist*) with success odds boosted by your *Shadow Ops HQ* and *Defense Rating*.
-- **Dynamic Choice Events**: Respond to incoming underground transmissions (refugee convoys, geothermal surges, black-market dealers, recon probes, ancient caches, aquifer fractures) with immediate strategic trade-offs.
+---
 
-### 10-Stage Empire Campaign + Endless Mode
-Follow a continuous 10-stage milestone chain with instant **Claim Milestone Reward** payouts all the way from establishing the Foundry to conquering all 5 sectors and completing the Singularity—followed by open-ended Endless Mode.
+## Privacy & Security
+
+- **100% Offline Single-Player** — No always-online DRM, no account sign-in, and no remote servers required to play.
+- **Zero Ads, Zero Microtransactions & Zero Telemetry** — Complete strategy gameplay with no pay-to-win timers or tracking SDKs.
+- **Local JSON Save Persistence** — Autosaves and manual save slots are stored locally on your device.
+- **Reproducible Procedural Asset Pipeline** — All 14 `.glb` 3D models, PBR textures, SVG icons, and GLSL shaders can be regenerated locally with zero external Python packages.
+
+---
+
+## How It Compares
+
+| Capability | Typical Mobile City Builders | GRIDLOCK — Underground Empire |
+|---|---|---|
+| **Monetization & Timers** | Energy gates, gems & forced ads | 100% offline, zero ads, zero paywalls |
+| **World & Simulation** | Single static map | 5 simultaneous live 3D subterranean sectors & biomes |
+| **Combat & Defense** | Abstract spreadsheet popups | Live 3D Raider Drone raids, plasma turret beams & shield domes |
+| **Engine & Portability** | Proprietary cloud wrappers | Open Godot 4 Mobile renderer targeting Android & desktop |
 
 ---
 
@@ -49,69 +63,37 @@ GRIDLOCK-Underground-Empire/
 ├── gridlock/                              # Godot 4 project root
 │   ├── project.godot                      # Godot 4 Mobile renderer & input config
 │   ├── export_presets.cfg                 # Android ARM64/x86_64 export preset
-│   ├── scenes/
-│   │   └── main.tscn                      # Main 3D world + HUD scene
+│   ├── scenes/main.tscn                   # Main 3D world + HUD scene
 │   ├── scripts/
 │   │   ├── autoload/game_state.gd         # Global coordinator, autosave, quality profiles
-│   │   ├── data/
-│   │   │   ├── building_catalog.gd        # 11 facility definitions & upgrade scaling
-│   │   │   ├── sector_data.gd             # 5 playable sectors, biomes & 15 pad layouts
-│   │   │   ├── tech_catalog.gd            # 12 technologies across 4 branches
-│   │   │   └── ops_and_events_catalog.gd  # Covert ops, choice events & 10 campaign stages
-│   │   ├── simulation/
-│   │   │   ├── city_simulation.gd         # Decoupled multi-sector empire simulation
-│   │   │   ├── building_instance.gd       # Per-facility level, health, state & overclock
-│   │   │   └── save_manager.gd            # JSON autosave & manual save slot persistence
-│   │   ├── world/
-│   │   │   ├── sector_renderer.gd         # 3D cavern, skyline, biomes, raids & shield dome
-│   │   │   ├── camera_rig.gd              # Damped orbital touch/mouse camera & ray picking
-│   │   │   └── ambient_traffic.gd         # Animated subterranean freight shuttles
-│   │   └── ui/
-│   │       ├── hud_controller.gd          # Obsidian/Orange/Crimson HUD & all modals
-│   │       └── theme_factory.gd           # Programmatic dark tactical UI design system
+│   │   ├── data/                          # Building, sector, tech, ops & campaign catalogs
+│   │   ├── simulation/                    # Multi-sector city simulation & JSON save manager
+│   │   ├── world/                         # 3D cavern renderer, orbital camera & freight traffic
+│   │   └── ui/                            # Obsidian/Orange/Crimson HUD & theme factory
 │   ├── assets/                            # Generated 3D .glb models, PBR textures, icons, shaders
-│   └── tools/
-│       └── generate_assets.py             # Zero-dependency Python 3D glTF 2.0 & PBR generator
+│   └── tools/generate_assets.py           # Zero-dependency Python 3D glTF 2.0 & PBR generator
 └── builds/                                # Exported Android APKs (gitignored)
 ```
 
 ---
 
-## Requirements
+## Requirements & Building
 
 - **Godot Engine 4.7+** (with Android Export Templates installed)
 - **Android SDK** & **JDK 17+** (for APK export and `adb` deployment)
-- **Python 3.8+** (optional — only needed if regenerating procedural `.glb` models, PBR textures, icons, and shaders)
-
----
-
-## Building & Running
-
-### 1. Regenerate Procedural 3D Models & Textures (Optional)
-All 14 `.glb` 3D models, PBR textures, SVG icons, and GLSL shaders can be rebuilt from scratch using Python's standard library (zero external packages):
+- **Python 3.8+** (optional — only needed to regenerate procedural `.glb` models, PBR textures, icons, and shaders)
 
 ```powershell
+# Optional: regenerate procedural 3D models & PBR textures (zero external packages)
 python3 .\gridlock\tools\generate_assets.py
-```
 
-### 2. Build Release Android APK
-Run the PowerShell build script from the repository root (defaults to `Release`):
-
-```powershell
+# Build Release Android APK
 .\.build.ps1
-```
 
-### 3. Build, Install & Launch on a Connected Android Device
-Connect an Android device with USB Debugging enabled and pass `-Deploy`:
-
-```powershell
+# Build, install, and launch on a connected Android device via adb
 .\.build.ps1 -Deploy
-```
 
-### 4. Run on Desktop (Testing)
-Open `gridlock/project.godot` in Godot 4 and press **F5**, or run from CLI:
-
-```powershell
+# Run on desktop for testing
 Godot_v4.7.2-stable_win64.exe --path .\gridlock --windowed --resolution 1280x720
 ```
 
